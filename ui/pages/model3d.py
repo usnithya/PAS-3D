@@ -106,8 +106,12 @@ def model3d_page_style():
 
 def show_3d_mesh(mesh):
 
-    vertices = mesh.vertices
-    faces = mesh.faces
+    vertices = np.asarray(mesh.vertices)
+    faces = np.asarray(mesh.faces)
+
+    if len(vertices) == 0 or len(faces) == 0:
+        st.error("The reconstructed mesh is empty.")
+        return
 
     fig = go.Figure(
         data=[
@@ -165,7 +169,54 @@ def show_3d_mesh(mesh):
         margin=dict(l=0, r=0, t=50, b=0)
     )
 
-    st.plotly_chart(fig, use_container_width=True)
+    st.plotly_chart(
+        fig,
+        use_container_width=True
+    )
+
+
+# ============================================================
+# RECONSTRUCTION DIAGNOSTICS
+# ============================================================
+
+def show_reconstruction_diagnostics(vol, mask, spacing, affine, mesh):
+
+    st.markdown(
+        '<div class="section-title">Reconstruction Diagnostics</div>',
+        unsafe_allow_html=True
+    )
+
+    st.write("MRI shape:", vol.shape)
+    st.write("Mask shape:", mask.shape)
+    st.write("Voxel spacing (ZYX):", spacing)
+
+    if affine is not None:
+        st.write("Physical affine matrix (LPS):")
+        st.code(np.array2string(
+            np.asarray(affine),
+            precision=4
+        ))
+
+    st.write("Mesh bounds:")
+    st.write(np.asarray(mesh.bounds))
+
+    st.write("Mesh extents (X, Y, Z):")
+    st.write(np.asarray(mesh.extents))
+
+    st.write("Mesh centroid:")
+    st.write(np.asarray(mesh.centroid))
+
+    st.write("Mesh volume (mm³):", mesh.volume)
+
+    extents = np.asarray(mesh.extents)
+
+    if np.any(extents <= 0):
+        st.warning("One or more mesh dimensions are zero or invalid.")
+
+    st.caption(
+        "These measurements help identify unexpected physical "
+        "dimensions and coordinate transformations."
+    )
 
 
 # ============================================================
@@ -189,15 +240,34 @@ def render():
         unsafe_allow_html=True
     )
 
+    # --------------------------------------------------------
+    # LOAD SESSION DATA
+    # --------------------------------------------------------
+
     vol = st.session_state.get("vol")
     mask = st.session_state.get("mask")
     spacing = st.session_state.get("spacing")
     affine = st.session_state.get("affine")
 
-    # Check MRI availability
+    # --------------------------------------------------------
+    # CHECK MRI AVAILABILITY
+    # --------------------------------------------------------
+
     if vol is None:
         st.warning("Please upload and load an MRI volume first.")
         return
+
+    if spacing is None:
+        st.error("Voxel spacing is missing. Reload the MRI volume.")
+        return
+
+    if len(spacing) != 3:
+        st.error("Invalid voxel spacing. Expected three values.")
+        return
+
+    # --------------------------------------------------------
+    # CHECK SEGMENTATION MASK
+    # --------------------------------------------------------
 
     st.markdown(
         '<div class="section-title">Segmentation Information</div>',
@@ -211,27 +281,55 @@ def render():
         )
         return
 
+    mask = np.asarray(mask)
+
+    if mask.ndim != 3:
+        st.error("Segmentation mask must be a 3D array.")
+        return
+
     if mask.shape != vol.shape:
-        st.error("Segmentation mask dimensions do not match the MRI.")
+        st.error(
+            f"Segmentation mask dimensions {mask.shape} "
+            f"do not match MRI dimensions {vol.shape}."
+        )
         return
 
     foreground_voxels = int(np.count_nonzero(mask))
 
-    # Calculate approximate segmented volume
+    if foreground_voxels == 0:
+        st.error("The segmentation mask contains no foreground voxels.")
+        return
+
+    # --------------------------------------------------------
+    # SEGMENTED VOLUME
+    # --------------------------------------------------------
+
     voxel_volume = float(np.prod(spacing))
-    segmented_volume_ml = foreground_voxels * voxel_volume / 1000
+
+    segmented_volume_ml = (
+        foreground_voxels * voxel_volume / 1000
+    )
 
     col1, col2 = st.columns(2)
 
     with col1:
-        st.metric("Foreground Voxels", f"{foreground_voxels:,}")
+        st.metric(
+            "Foreground Voxels",
+            f"{foreground_voxels:,}"
+        )
 
     with col2:
-        st.metric("Segmented Volume", f"{segmented_volume_ml:.2f} mL")
+        st.metric(
+            "Segmented Volume",
+            f"{segmented_volume_ml:.2f} mL"
+        )
 
     st.divider()
 
-    # Generate 3D mesh
+    # --------------------------------------------------------
+    # GENERATE 3D MESH
+    # --------------------------------------------------------
+
     st.markdown(
         '<div class="section-title">Generate 3D Model</div>',
         unsafe_allow_html=True
@@ -249,35 +347,69 @@ def render():
     ):
 
         try:
+
             with st.spinner("Generating 3D model..."):
 
                 mesh = reconstruct_mesh(
                     mask,
                     spacing,
-                    affine=affine
+                    affine=affine,
+                    array_order="ZYX"
                 )
 
                 if mesh is None or mesh.is_empty:
                     st.error("Unable to generate a 3D model.")
                     return
 
+                # Save original and working meshes
                 st.session_state["mesh"] = mesh
                 st.session_state["original_mesh"] = mesh.copy()
 
+                # Save geometry information
+                st.session_state["mesh_spacing"] = tuple(spacing)
+
             st.success("3D reconstruction generated successfully!")
 
+            # Terminal diagnostics
+            print("\n========== ACTUAL MRI MESH DEBUG ==========")
+            print("MRI shape:", vol.shape)
+            print("Mask shape:", mask.shape)
+            print("Spacing:", spacing)
+            print("Affine:")
+            print(affine)
+            print("Mesh bounds:")
+            print(mesh.bounds)
+            print("Mesh extents:")
+            print(mesh.extents)
+            print("Mesh centroid:")
+            print(mesh.centroid)
+            print("Mesh volume:", mesh.volume)
+            print("===========================================\n")
+
         except Exception as error:
-            st.error(f"3D reconstruction failed: {error}")
+
+            st.error(
+                f"3D reconstruction failed: {error}"
+            )
+
+    # --------------------------------------------------------
+    # GET GENERATED MESH
+    # --------------------------------------------------------
 
     mesh = st.session_state.get("mesh")
 
     if mesh is None:
-        st.info("Click Generate 3D Reconstruction to create your model.")
+        st.info(
+            "Click Generate 3D Reconstruction to create your model."
+        )
         return
 
     st.divider()
 
-    # Display model
+    # --------------------------------------------------------
+    # DISPLAY 3D MODEL
+    # --------------------------------------------------------
+
     st.markdown(
         '<div class="section-title">Interactive 3D Viewer</div>',
         unsafe_allow_html=True
@@ -290,7 +422,24 @@ def render():
 
     show_3d_mesh(mesh)
 
-    # Mesh measurements
+    # --------------------------------------------------------
+    # RECONSTRUCTION DIAGNOSTICS
+    # --------------------------------------------------------
+
+    with st.expander("View Reconstruction Diagnostics"):
+
+        show_reconstruction_diagnostics(
+            vol,
+            mask,
+            spacing,
+            affine,
+            mesh
+        )
+
+    # --------------------------------------------------------
+    # MESH ANALYSIS
+    # --------------------------------------------------------
+
     st.markdown(
         '<div class="section-title">3D Model Analysis</div>',
         unsafe_allow_html=True
@@ -301,16 +450,29 @@ def render():
     col1, col2, col3 = st.columns(3)
 
     with col1:
-        st.metric("Vertices", f"{info['vertices']:,}")
+        st.metric(
+            "Vertices",
+            f"{info['vertices']:,}"
+        )
 
     with col2:
-        st.metric("Faces", f"{info['faces']:,}")
+        st.metric(
+            "Faces",
+            f"{info['faces']:,}"
+        )
 
     with col3:
+
         if info["volume_ml"] is not None:
-            st.metric("Mesh Volume", f"{info['volume_ml']:.2f} mL")
+            st.metric(
+                "Mesh Volume",
+                f"{info['volume_ml']:.2f} mL"
+            )
         else:
-            st.metric("Mesh Volume", "Unavailable")
+            st.metric(
+                "Mesh Volume",
+                "Unavailable"
+            )
 
     col4, col5 = st.columns(2)
 
@@ -328,7 +490,10 @@ def render():
 
     st.divider()
 
-    # Mesh processing
+    # --------------------------------------------------------
+    # MESH OPTIMIZATION
+    # --------------------------------------------------------
+
     st.markdown(
         '<div class="section-title">Mesh Optimization</div>',
         unsafe_allow_html=True
@@ -340,8 +505,16 @@ def render():
     )
 
     tab1, tab2, tab3 = st.tabs(
-        ["Smooth Mesh", "Decimate Mesh", "Reduce Noise and Optimise"]
+        [
+            "Smooth Mesh",
+            "Decimate Mesh",
+            "Reduce Noise and Optimise"
+        ]
     )
+
+    # --------------------------------------------------------
+    # TAB 1: SMOOTH MESH
+    # --------------------------------------------------------
 
     with tab1:
 
@@ -359,19 +532,31 @@ def render():
             key="smooth_iterations"
         )
 
-        if st.button("Apply Smoothing", key="apply_smoothing"):
+        if st.button(
+            "Apply Smoothing",
+            key="apply_smoothing"
+        ):
 
             try:
+
                 st.session_state["mesh"] = smooth_mesh(
                     mesh.copy(),
                     iterations=iterations
                 )
 
                 st.success("Smoothing completed!")
+
                 st.rerun()
 
             except Exception as error:
-                st.error(f"Smoothing failed: {error}")
+
+                st.error(
+                    f"Smoothing failed: {error}"
+                )
+
+    # --------------------------------------------------------
+    # TAB 2: DECIMATE MESH
+    # --------------------------------------------------------
 
     with tab2:
 
@@ -390,19 +575,31 @@ def render():
             key="decimation_reduction"
         )
 
-        if st.button("Apply Decimation", key="apply_decimation"):
+        if st.button(
+            "Apply Decimation",
+            key="apply_decimation"
+        ):
 
             try:
+
                 st.session_state["mesh"] = decimate_mesh(
                     mesh.copy(),
                     reduction=reduction
                 )
 
                 st.success("Decimation completed!")
+
                 st.rerun()
 
             except Exception as error:
-                st.error(f"Decimation failed: {error}")
+
+                st.error(
+                    f"Decimation failed: {error}"
+                )
+
+    # --------------------------------------------------------
+    # TAB 3: REDUCE NOISE AND OPTIMISE
+    # --------------------------------------------------------
 
     with tab3:
 
@@ -443,6 +640,7 @@ def render():
         ):
 
             try:
+
                 st.session_state["mesh"] = process_mesh(
                     mesh.copy(),
                     smoothing_iterations=smoothing,
@@ -450,15 +648,24 @@ def render():
                     min_component_faces=int(min_faces)
                 )
 
-                st.success("Mesh optimization completed!")
+                st.success(
+                    "Mesh optimization completed!"
+                )
+
                 st.rerun()
 
             except Exception as error:
-                st.error(f"Optimization failed: {error}")
+
+                st.error(
+                    f"Optimization failed: {error}"
+                )
 
     st.divider()
 
-    # Reset
+    # --------------------------------------------------------
+    # RESET ORIGINAL MODEL
+    # --------------------------------------------------------
+
     st.markdown(
         '<div class="section-title">Model Reset</div>',
         unsafe_allow_html=True
@@ -472,13 +679,26 @@ def render():
         original = st.session_state.get("original_mesh")
 
         if original is not None:
+
             st.session_state["mesh"] = original.copy()
-            st.success("Original model restored.")
+
+            st.success(
+                "Original model restored."
+            )
+
             st.rerun()
+
         else:
-            st.warning("Original model is not available.")
+
+            st.warning(
+                "Original model is not available."
+            )
 
     st.divider()
+
+    # --------------------------------------------------------
+    # FOOTER
+    # --------------------------------------------------------
 
     st.caption(
         "Research prototype only. This model is not intended "

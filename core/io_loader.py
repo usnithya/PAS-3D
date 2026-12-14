@@ -49,6 +49,14 @@ def _read_image(img, source, image_format, **extra):
         )
 
     arr = sitk.GetArrayFromImage(img).astype(np.float32)
+    print("\n========== IMAGE GEOMETRY ==========")
+    print("Image size XYZ:", img.GetSize())
+    print("Image spacing XYZ:", img.GetSpacing())
+    print("Image origin:", img.GetOrigin())
+    print("Image direction:")
+    print(np.array(img.GetDirection()).reshape(3, 3))
+    print("Array shape ZYX:", arr.shape)
+    print("====================================\n")
 
     if arr.size == 0:
         raise ValueError("Loaded image is empty")

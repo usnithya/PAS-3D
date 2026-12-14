@@ -1,4 +1,3 @@
-
 import streamlit as st
 import numpy as np
 import plotly.graph_objects as go
@@ -237,7 +236,6 @@ def make_overlay(
         mask_binary = np.asarray(mask_slice) > 0
 
         if mask_binary.shape == gray_image.shape:
-
             rgb[mask_binary] = (
                 0.35 * rgb[mask_binary] +
                 0.65 * np.array([70, 235, 120])
@@ -311,6 +309,13 @@ def mesh_to_physical_coordinates(
     affine,
     spacing
 ):
+    """
+    Convert mesh vertices from LPS world coordinates back to
+    local voxel-oriented millimetre coordinates.
+
+    The MRI planes are displayed in this local coordinate system.
+    This conversion aligns the mesh with those planes.
+    """
 
     vertices = np.asarray(
         mesh.vertices,
@@ -735,7 +740,8 @@ def create_3d_view(
                 backgroundcolor="#111D32"
             ),
 
-            aspectmode="cube",
+            # Preserve true physical proportions.
+            aspectmode="data",
 
             camera=dict(
                 eye=dict(x=1.5, y=-1.7, z=1.3)

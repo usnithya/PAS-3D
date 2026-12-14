@@ -8,8 +8,6 @@ import tempfile
 import os
 import shutil
 
-from pathlib import Path
-
 
 # ============================================================
 # PAS-3D UPLOAD PAGE THEME
@@ -84,9 +82,14 @@ def load_nifti(uploaded_file):
 
         image = nib.load(temp_path)
 
-        volume = image.get_fdata()
+        volume = image.get_fdata(dtype=np.float32)
 
-        affine = image.affine
+        # Keep the original NIfTI affine.
+        # It maps XYZ voxel coordinates to world coordinates.
+        affine = np.asarray(
+            image.affine,
+            dtype=np.float64
+        )
 
         header = image.header
 
@@ -98,8 +101,11 @@ def load_nifti(uploaded_file):
                 "The MRI file must contain a 3D volume."
             )
 
-        # Convert from NIfTI X,Y,Z to application Z,Y,X order.
-        volume = np.transpose(volume, (2, 1, 0))
+        # Convert NIfTI XYZ array to application ZYX order.
+        volume = np.transpose(
+            volume,
+            (2, 1, 0)
+        )
 
         original_spacing = header.get_zooms()[:3]
 
@@ -109,26 +115,23 @@ def load_nifti(uploaded_file):
             float(original_spacing[0])
         )
 
-        # Convert affine to the transposed volume coordinate order.
-        permutation = np.array([
-            [0, 0, 1, 0],
-            [0, 1, 0, 0],
-            [1, 0, 0, 0],
-            [0, 0, 0, 1]
-        ])
-
-        application_affine = affine @ permutation
-
         metadata = {
             "filename": uploaded_file.name,
             "format": "NIfTI",
             "dimensions": volume.shape,
             "spacing": spacing,
             "datatype": str(header.get_data_dtype()),
-            "affine": application_affine
+            "affine": affine
         }
 
-        return volume, spacing, application_affine, metadata
+        print("\n========== NIFTI LOADING DEBUG ==========")
+        print("Volume shape ZYX:", volume.shape)
+        print("Spacing ZYX:", spacing)
+        print("Original affine:")
+        print(affine)
+        print("=========================================")
+
+        return volume, spacing, affine, metadata
 
     finally:
 
@@ -166,12 +169,14 @@ def load_dicom(files):
 
     first = datasets[0]
 
-    if len(first.ImagePositionPatient) == 3:
+    if hasattr(first, "ImagePositionPatient"):
 
         datasets.sort(
             key=lambda ds: float(
                 ds.ImagePositionPatient[2]
             )
+            if hasattr(ds, "ImagePositionPatient")
+            else 0.0
         )
 
     elif hasattr(first, "InstanceNumber"):
@@ -188,7 +193,9 @@ def load_dicom(files):
     volume = volume.astype(np.float32)
 
     if hasattr(first, "RescaleSlope"):
+
         slope = float(first.RescaleSlope)
+
         intercept = float(
             getattr(first, "RescaleIntercept", 0)
         )
@@ -254,6 +261,12 @@ def load_dicom(files):
         )
     }
 
+    print("\n========== DICOM LOADING DEBUG ==========")
+    print("Volume shape ZYX:", volume.shape)
+    print("Spacing ZYX:", spacing)
+    print("Number of slices:", len(datasets))
+    print("=========================================")
+
     return volume, spacing, affine, metadata
 
 
@@ -269,7 +282,7 @@ def load_dicom_zip(uploaded_file):
 
         zip_path = os.path.join(
             temp_dir,
-            uploaded_file.name
+            os.path.basename(uploaded_file.name)
         )
 
         with open(zip_path, "wb") as file:
@@ -282,9 +295,11 @@ def load_dicom_zip(uploaded_file):
                 if member.is_dir():
                     continue
 
-                # Avoid extracting files outside the temporary directory.
                 destination = os.path.realpath(
-                    os.path.join(temp_dir, member.filename)
+                    os.path.join(
+                        temp_dir,
+                        member.filename
+                    )
                 )
 
                 if not destination.startswith(
@@ -350,7 +365,7 @@ def load_mask(uploaded_file, expected_shape):
 
         image = nib.load(temp_path)
 
-        mask = image.get_fdata()
+        mask = image.get_fdata(dtype=np.float32)
 
         if mask.ndim == 4:
             mask = mask[:, :, :, 0]
@@ -360,6 +375,7 @@ def load_mask(uploaded_file, expected_shape):
                 "Segmentation must be a 3D mask."
             )
 
+        # Convert mask from XYZ to ZYX.
         mask = np.transpose(
             mask,
             (2, 1, 0)
@@ -368,10 +384,16 @@ def load_mask(uploaded_file, expected_shape):
         mask = (mask > 0).astype(np.uint8)
 
         if mask.shape != expected_shape:
+
             raise ValueError(
                 f"MRI dimensions {expected_shape} and "
                 f"mask dimensions {mask.shape} do not match."
             )
+
+        print("\n========== MASK LOADING DEBUG ==========")
+        print("Mask shape ZYX:", mask.shape)
+        print("Foreground voxels:", np.count_nonzero(mask))
+        print("========================================")
 
         return mask
 
@@ -480,7 +502,6 @@ def render():
         if mri_file is None:
 
             st.error("Please select an MRI file first.")
-
             return
 
         try:
@@ -516,10 +537,10 @@ def render():
                 else:
 
                     st.error("Unsupported MRI file format.")
-
                     return
 
                 if not np.all(np.isfinite(volume)):
+
                     raise ValueError(
                         "MRI contains invalid intensity values."
                     )
@@ -604,6 +625,7 @@ def render():
         st.markdown("### MRI Volume Information")
 
         metadata = st.session_state.get("meta", {})
+
         spacing = st.session_state.get(
             "spacing",
             (1.0, 1.0, 1.0)
