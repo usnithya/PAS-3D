@@ -1,0 +1,70 @@
+
+# ==========================================
+# PAS-3D PROJECT - GIT IGNORE
+# ==========================================
+
+# Python cache files
+__pycache__/
+*.py[cod]
+*$py.class
+
+# Virtual environments
+venv/
+.venv/
+env/
+ENV/
+
+# IDE and editor files
+.vscode/
+.idea/
+*.code-workspace
+
+# Streamlit secrets
+.streamlit/secrets.toml
+
+# Environment variables and credentials
+.env
+.env.*
+!.env.example
+
+# Patient data and medical images
+data/
+dataset/
+*.nii
+*.nii.gz
+*.dcm
+*.dicom
+*.zip
+
+# Model weights and checkpoints
+*.pth
+*.pt
+*.ckpt
+*.h5
+*.hdf5
+models/
+
+# Generated outputs
+outputs/
+processed/
+temp/
+*.log
+*.tmp
+
+# Python testing cache
+.pytest_cache/
+.coverage
+htmlcov/
+
+# Operating system files
+.DS_Store
+Thumbs.db
+desktop.ini
+
+# Jupyter notebook checkpoints
+.ipynb_checkpoints/
+
+# Build and distribution files
+build/
+dist/
+*.egg-info/
