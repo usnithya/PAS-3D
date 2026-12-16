@@ -1,4 +1,3 @@
-
 import streamlit as st
 import numpy as np
 import plotly.graph_objects as go
@@ -9,95 +8,9 @@ from core.mesh_tools import (
     smooth_mesh,
     decimate_mesh,
     reduce_noise,
-    process_mesh
+    process_mesh,
 )
-
-
-# ============================================================
-# PAS-3D FRONTEND THEME
-# ============================================================
-
-def model3d_page_style():
-
-    st.markdown("""
-    <style>
-    .main {
-        background-color: #080F1E;
-    }
-
-    .block-container {
-        padding-top: 2rem;
-        padding-bottom: 2rem;
-    }
-
-    .pas-title {
-        font-size: 34px;
-        font-weight: 800;
-        color: #EAF2FF;
-        margin-bottom: 5px;
-    }
-
-    .pas-subtitle {
-        color: #91A7C7;
-        font-size: 15px;
-        margin-bottom: 25px;
-    }
-
-    .section-title {
-        color: #60A5FA;
-        font-size: 21px;
-        font-weight: 700;
-        margin-top: 15px;
-        margin-bottom: 12px;
-    }
-
-    div[data-testid="stMetric"] {
-        background: linear-gradient(145deg, #111E35, #0D172A);
-        border: 1px solid #233B60;
-        padding: 17px;
-        border-radius: 12px;
-    }
-
-    div[data-testid="stMetricLabel"] {
-        color: #A9BEDB;
-    }
-
-    div[data-testid="stMetricValue"] {
-        color: #EAF2FF;
-    }
-
-    .stButton > button {
-        background: linear-gradient(90deg, #1769AA, #2689D8);
-        color: white;
-        border: none;
-        border-radius: 8px;
-        font-weight: 600;
-        min-height: 42px;
-    }
-
-    .stButton > button:hover {
-        background: linear-gradient(90deg, #2385CC, #43A5F5);
-        color: white;
-        border: none;
-    }
-
-    div[data-testid="stTabs"] button {
-        color: #B8CCE8;
-    }
-
-    div[data-testid="stTabs"] button[aria-selected="true"] {
-        color: #60A5FA;
-    }
-
-    div[data-testid="stAlert"] {
-        border-radius: 10px;
-    }
-
-    hr {
-        border-color: #263B59;
-    }
-    </style>
-    """, unsafe_allow_html=True)
+from ui.theme import page_header, section_header, compute_mesh_volume_ml
 
 
 # ============================================================
@@ -105,13 +18,20 @@ def model3d_page_style():
 # ============================================================
 
 def show_3d_mesh(mesh):
-
     vertices = np.asarray(mesh.vertices)
     faces = np.asarray(mesh.faces)
 
     if len(vertices) == 0 or len(faces) == 0:
         st.error("The reconstructed mesh is empty.")
         return
+
+    st.markdown(
+        '<div class="pacs-viewport-header pacs-3d">'
+        '<span>3D PLACENTAL SURFACE RECONSTRUCTION</span>'
+        f'<span class="pacs-slice-badge">{len(faces):,} Faces</span>'
+        '</div>',
+        unsafe_allow_html=True,
+    )
 
     fig = go.Figure(
         data=[
@@ -122,56 +42,61 @@ def show_3d_mesh(mesh):
                 i=faces[:, 0],
                 j=faces[:, 1],
                 k=faces[:, 2],
-                color="#2878B5",
-                opacity=1,
+                color="#0EA5E9",
+                opacity=1.0,
                 flatshading=False,
                 lighting=dict(
                     ambient=0.5,
                     diffuse=0.8,
-                    specular=0.5,
-                    roughness=0.5
-                )
+                    specular=0.45,
+                    roughness=0.45,
+                ),
             )
         ]
     )
 
     fig.update_layout(
-        title=dict(
-            text="3D Reconstructed Model",
-            font=dict(color="#EAF2FF", size=20)
-        ),
         scene=dict(
             xaxis_title="X (mm)",
             yaxis_title="Y (mm)",
             zaxis_title="Z (mm)",
             aspectmode="data",
-            bgcolor="#0B1425",
+            bgcolor="#04070D",
             xaxis=dict(
-                backgroundcolor="#0B1425",
-                gridcolor="#263B59",
-                color="#A9BEDB"
+                backgroundcolor="#04070D",
+                gridcolor="#1D2C44",
+                color="#94A3B8",
             ),
             yaxis=dict(
-                backgroundcolor="#0B1425",
-                gridcolor="#263B59",
-                color="#A9BEDB"
+                backgroundcolor="#04070D",
+                gridcolor="#1D2C44",
+                color="#94A3B8",
             ),
             zaxis=dict(
-                backgroundcolor="#0B1425",
-                gridcolor="#263B59",
-                color="#A9BEDB"
-            )
+                backgroundcolor="#04070D",
+                gridcolor="#1D2C44",
+                color="#94A3B8",
+            ),
         ),
-        paper_bgcolor="#0B1425",
-        plot_bgcolor="#0B1425",
-        font=dict(color="#DCE9FA"),
-        height=600,
-        margin=dict(l=0, r=0, t=50, b=0)
+        paper_bgcolor="#04070D",
+        plot_bgcolor="#04070D",
+        font=dict(color="#E2E8F0"),
+        height=580,
+        margin=dict(l=0, r=0, t=12, b=0),
     )
 
     st.plotly_chart(
         fig,
-        use_container_width=True
+        use_container_width=True,
+        config={"displayModeBar": True, "scrollZoom": True, "displaylogo": False},
+    )
+
+    st.markdown(
+        '<div class="pacs-viewport-footer">'
+        '<span>Coordinate System: Physical LPS (mm)</span>'
+        '<span>Controls: Left-Drag Rotate · Scroll Zoom · Right-Drag Pan</span>'
+        '</div>',
+        unsafe_allow_html=True,
     )
 
 
@@ -180,42 +105,38 @@ def show_3d_mesh(mesh):
 # ============================================================
 
 def show_reconstruction_diagnostics(vol, mask, spacing, affine, mesh):
-
-    st.markdown(
-        '<div class="section-title">Reconstruction Diagnostics</div>',
-        unsafe_allow_html=True
+    section_header(
+        "Coordinate & Geometry Diagnostics",
+        "Physical LPS affine transform and bounding-box verification",
     )
 
-    st.write("MRI shape:", vol.shape)
-    st.write("Mask shape:", mask.shape)
-    st.write("Voxel spacing (ZYX):", spacing)
+    c1, c2, c3 = st.columns(3)
+    c1.metric("MRI Shape (ZYX)", str(vol.shape))
+    c2.metric("Mask Shape (ZYX)", str(mask.shape))
+    c3.metric("Mesh Volume (mm³)", f"{mesh.volume:,.2f}")
+
+    st.markdown(
+        (
+            f'<table class="pas-kv-table" style="margin-top:8px;">'
+            f'<tr><td class="pas-kv-label">Voxel Spacing (ZYX mm)</td><td class="pas-kv-val">{spacing}</td></tr>'
+            f'<tr><td class="pas-kv-label">Mesh Extents (X, Y, Z mm)</td><td class="pas-kv-val">{np.array2string(np.asarray(mesh.extents), precision=2)}</td></tr>'
+            f'<tr><td class="pas-kv-label">Mesh Centroid (mm)</td><td class="pas-kv-val">{np.array2string(np.asarray(mesh.centroid), precision=2)}</td></tr>'
+            f'<tr><td class="pas-kv-label">Mesh Bounds (min / max mm)</td><td class="pas-kv-val">{np.array2string(np.asarray(mesh.bounds), precision=2)}</td></tr>'
+            f'</table>'
+        ),
+        unsafe_allow_html=True,
+    )
 
     if affine is not None:
-        st.write("Physical affine matrix (LPS):")
-        st.code(np.array2string(
-            np.asarray(affine),
-            precision=4
-        ))
-
-    st.write("Mesh bounds:")
-    st.write(np.asarray(mesh.bounds))
-
-    st.write("Mesh extents (X, Y, Z):")
-    st.write(np.asarray(mesh.extents))
-
-    st.write("Mesh centroid:")
-    st.write(np.asarray(mesh.centroid))
-
-    st.write("Mesh volume (mm³):", mesh.volume)
+        st.caption("Physical Affine Matrix (LPS):")
+        st.code(np.array2string(np.asarray(affine), precision=4))
 
     extents = np.asarray(mesh.extents)
-
     if np.any(extents <= 0):
         st.warning("One or more mesh dimensions are zero or invalid.")
 
     st.caption(
-        "These measurements help identify unexpected physical "
-        "dimensions and coordinate transformations."
+        "These measurements verify physical dimensions and coordinate transformations."
     )
 
 
@@ -224,34 +145,17 @@ def show_reconstruction_diagnostics(vol, mask, spacing, affine, mesh):
 # ============================================================
 
 def render():
-
-    model3d_page_style()
-
-    st.markdown(
-        '<div class="pas-title">PAS-3D | 3D Reconstruction</div>',
-        unsafe_allow_html=True
+    page_header(
+        "3D Surface Reconstruction & Mesh Processing",
+        "Generate, analyze, smooth, and optimize the 3D placental surface model from segmentation masks.",
+        eyebrow="3D Volumetric Modeling",
+        badge="Marching Cubes",
     )
-
-    st.markdown(
-        '<div class="pas-subtitle">'
-        'Generate, visualize, analyse and optimize the 3D '
-        'placental segmentation model.'
-        '</div>',
-        unsafe_allow_html=True
-    )
-
-    # --------------------------------------------------------
-    # LOAD SESSION DATA
-    # --------------------------------------------------------
 
     vol = st.session_state.get("vol")
     mask = st.session_state.get("mask")
     spacing = st.session_state.get("spacing")
     affine = st.session_state.get("affine")
-
-    # --------------------------------------------------------
-    # CHECK MRI AVAILABILITY
-    # --------------------------------------------------------
 
     if vol is None:
         st.warning("Please upload and load an MRI volume first.")
@@ -265,19 +169,10 @@ def render():
         st.error("Invalid voxel spacing. Expected three values.")
         return
 
-    # --------------------------------------------------------
-    # CHECK SEGMENTATION MASK
-    # --------------------------------------------------------
-
-    st.markdown(
-        '<div class="section-title">Segmentation Information</div>',
-        unsafe_allow_html=True
-    )
-
     if mask is None:
         st.warning(
             "No segmentation mask is available. "
-            "Complete AI segmentation or load a matching mask first."
+            "Upload a matching segmentation mask in MRI Upload first."
         )
         return
 
@@ -300,407 +195,235 @@ def render():
         st.error("The segmentation mask contains no foreground voxels.")
         return
 
-    # --------------------------------------------------------
-    # SEGMENTED VOLUME
-    # --------------------------------------------------------
-
     voxel_volume = float(np.prod(spacing))
+    segmented_volume_ml = foreground_voxels * voxel_volume / 1000
 
-    segmented_volume_ml = (
-        foreground_voxels * voxel_volume / 1000
-    )
-
-    col1, col2 = st.columns(2)
-
-    with col1:
-        st.metric(
-            "Foreground Voxels",
-            f"{foreground_voxels:,}"
+    with st.container(border=True):
+        section_header(
+            "Segmentation Readiness & 3D Generation",
+            "Convert the verified binary segmentation mask into an anatomically scaled 3D surface mesh",
+        )
+        col1, col2, col3 = st.columns(3)
+        col1.metric("Foreground Voxels", f"{foreground_voxels:,}")
+        col2.metric("Segmented Volume", f"{segmented_volume_ml:.2f} mL")
+        col3.metric(
+            "Voxel Spacing (ZYX)",
+            f"{spacing[0]:.2f} × {spacing[1]:.2f} × {spacing[2]:.2f} mm",
         )
 
-    with col2:
-        st.metric(
-            "Segmented Volume",
-            f"{segmented_volume_ml:.2f} mL"
-        )
+        st.markdown("<div style='height:6px'></div>", unsafe_allow_html=True)
 
-    st.divider()
+        if st.button(
+            "Generate 3D Reconstruction",
+            type="primary",
+            use_container_width=True,
+        ):
+            try:
+                with st.spinner("Generating 3D model..."):
+                    mesh = reconstruct_mesh(
+                        mask,
+                        spacing,
+                        affine=affine,
+                        array_order="ZYX",
+                    )
 
-    # --------------------------------------------------------
-    # GENERATE 3D MESH
-    # --------------------------------------------------------
+                    if mesh is None or mesh.is_empty:
+                        st.error("Unable to generate a 3D model.")
+                        return
 
-    st.markdown(
-        '<div class="section-title">Generate 3D Model</div>',
-        unsafe_allow_html=True
-    )
+                    st.session_state["mesh"] = mesh
+                    st.session_state["original_mesh"] = mesh.copy()
+                    st.session_state["mesh_spacing"] = tuple(spacing)
+                    st.session_state["_m3d_gen_ok"] = True
 
-    st.write(
-        "Convert the available segmentation mask into an "
-        "interactive 3D reconstructed model."
-    )
+                # Terminal diagnostics
+                print("\n========== ACTUAL MRI MESH DEBUG ==========")
+                print("MRI shape:", vol.shape)
+                print("Mask shape:", mask.shape)
+                print("Spacing:", spacing)
+                print("Affine:")
+                print(affine)
+                print("Mesh bounds:")
+                print(mesh.bounds)
+                print("Mesh extents:")
+                print(mesh.extents)
+                print("Mesh centroid:")
+                print(mesh.centroid)
+                print("Mesh volume:", mesh.volume)
+                print("===========================================\n")
 
-    if st.button(
-        "Generate 3D Reconstruction",
-        type="primary",
-        use_container_width=True
-    ):
+                st.rerun()
 
-        try:
+            except Exception as error:
+                st.error(f"3D reconstruction failed: {error}")
 
-            with st.spinner("Generating 3D model..."):
-
-                mesh = reconstruct_mesh(
-                    mask,
-                    spacing,
-                    affine=affine,
-                    array_order="ZYX"
-                )
-
-                if mesh is None or mesh.is_empty:
-                    st.error("Unable to generate a 3D model.")
-                    return
-
-                # Save original and working meshes
-                st.session_state["mesh"] = mesh
-                st.session_state["original_mesh"] = mesh.copy()
-
-                # Save geometry information
-                st.session_state["mesh_spacing"] = tuple(spacing)
-
+        if st.session_state.pop("_m3d_gen_ok", False):
             st.success("3D reconstruction generated successfully!")
-
-            # Terminal diagnostics
-            print("\n========== ACTUAL MRI MESH DEBUG ==========")
-            print("MRI shape:", vol.shape)
-            print("Mask shape:", mask.shape)
-            print("Spacing:", spacing)
-            print("Affine:")
-            print(affine)
-            print("Mesh bounds:")
-            print(mesh.bounds)
-            print("Mesh extents:")
-            print(mesh.extents)
-            print("Mesh centroid:")
-            print(mesh.centroid)
-            print("Mesh volume:", mesh.volume)
-            print("===========================================\n")
-
-        except Exception as error:
-
-            st.error(
-                f"3D reconstruction failed: {error}"
-            )
-
-    # --------------------------------------------------------
-    # GET GENERATED MESH
-    # --------------------------------------------------------
 
     mesh = st.session_state.get("mesh")
 
     if mesh is None:
-        st.info(
-            "Click Generate 3D Reconstruction to create your model."
-        )
+        st.info("Click Generate 3D Reconstruction above to create your 3D model.")
         return
 
-    st.divider()
-
-    # --------------------------------------------------------
-    # DISPLAY 3D MODEL
-    # --------------------------------------------------------
-
-    st.markdown(
-        '<div class="section-title">Interactive 3D Viewer</div>',
-        unsafe_allow_html=True
-    )
-
-    st.caption(
-        "Rotate, zoom and inspect the reconstructed model "
-        "using your mouse."
-    )
+    st.markdown("<div style='height:10px'></div>", unsafe_allow_html=True)
 
     show_3d_mesh(mesh)
 
-    # --------------------------------------------------------
-    # RECONSTRUCTION DIAGNOSTICS
-    # --------------------------------------------------------
+    st.markdown("<div style='height:10px'></div>", unsafe_allow_html=True)
 
-    with st.expander("View Reconstruction Diagnostics"):
+    with st.expander("View Coordinate & Reconstruction Diagnostics"):
+        show_reconstruction_diagnostics(vol, mask, spacing, affine, mesh)
 
-        show_reconstruction_diagnostics(
-            vol,
-            mask,
-            spacing,
-            affine,
-            mesh
-        )
+    st.markdown("<div style='height:8px'></div>", unsafe_allow_html=True)
 
-    # --------------------------------------------------------
-    # MESH ANALYSIS
-    # --------------------------------------------------------
-
-    st.markdown(
-        '<div class="section-title">3D Model Analysis</div>',
-        unsafe_allow_html=True
+    section_header(
+        "Quantitative Mesh Analysis",
+        "Real-time surface and volumetric metrics of the active 3D mesh",
     )
 
     info = validate_mesh(mesh)
 
-    col1, col2, col3 = st.columns(3)
+    c1, c2, c3, c4, c5 = st.columns(5)
+    c1.metric("Vertices", f"{info['vertices']:,}")
+    c2.metric("Faces", f"{info['faces']:,}")
+    vol_ml, vol_exact = (
+        (info["volume_ml"], True)
+        if info["volume_ml"] is not None
+        else compute_mesh_volume_ml(mesh, fallback_ml=segmented_volume_ml)
+    )
+    c3.metric(
+        "Mesh Volume",
+        f"{vol_ml:.2f} mL" if vol_ml is not None else "Unavailable",
+        help=(
+            None
+            if vol_exact or vol_ml is None
+            else "Estimated from surface mesh (mesh is not strictly watertight after optimization)."
+        ),
+    )
+    c4.metric("Surface Area", f"{info['surface_area_mm2']:.2f} mm²")
+    c5.metric("Watertight", "Yes" if info["watertight"] else "No")
 
-    with col1:
-        st.metric(
-            "Vertices",
-            f"{info['vertices']:,}"
+    st.markdown("<div style='height:12px'></div>", unsafe_allow_html=True)
+
+    with st.container(border=True):
+        section_header(
+            "Mesh Post-Processing & Optimization",
+            "Refine surface smoothness, triangle density, and topological noise",
         )
 
-    with col2:
-        st.metric(
-            "Faces",
-            f"{info['faces']:,}"
+        tab1, tab2, tab3 = st.tabs(
+            [
+                "Smooth Mesh",
+                "Decimate Mesh",
+                "Reduce Noise and Optimise",
+            ]
         )
 
-    with col3:
-
-        if info["volume_ml"] is not None:
-            st.metric(
-                "Mesh Volume",
-                f"{info['volume_ml']:.2f} mL"
+        with tab1:
+            st.caption("Apply Laplacian/Taubin smoothing to reduce voxel stair-stepping artifacts.")
+            iterations = st.slider(
+                "Smoothing iterations",
+                1,
+                50,
+                10,
+                key="smooth_iterations",
             )
-        else:
-            st.metric(
-                "Mesh Volume",
-                "Unavailable"
+            if st.button("Apply Smoothing", key="apply_smoothing", type="primary"):
+                try:
+                    st.session_state["mesh"] = smooth_mesh(
+                        mesh.copy(),
+                        iterations=iterations,
+                    )
+                    st.session_state["_m3d_opt_msg"] = "Smoothing completed!"
+                    st.rerun()
+                except Exception as error:
+                    st.error(f"Smoothing failed: {error}")
+
+        with tab2:
+            st.caption("Reduce polygon face count while preserving anatomical contours.")
+            reduction = st.slider(
+                "Face reduction ratio",
+                0.1,
+                0.9,
+                0.3,
+                step=0.1,
+                key="decimation_reduction",
             )
+            if st.button("Apply Decimation", key="apply_decimation", type="primary"):
+                try:
+                    st.session_state["mesh"] = decimate_mesh(
+                        mesh.copy(),
+                        reduction=reduction,
+                    )
+                    st.session_state["_m3d_opt_msg"] = "Decimation completed!"
+                    st.rerun()
+                except Exception as error:
+                    st.error(f"Decimation failed: {error}")
 
-    col4, col5 = st.columns(2)
-
-    with col4:
-        st.metric(
-            "Surface Area",
-            f"{info['surface_area_mm2']:.2f} mm²"
-        )
-
-    with col5:
-        st.metric(
-            "Watertight",
-            "Yes" if info["watertight"] else "No"
-        )
-
-    st.divider()
-
-    # --------------------------------------------------------
-    # MESH OPTIMIZATION
-    # --------------------------------------------------------
-
-    st.markdown(
-        '<div class="section-title">Mesh Optimization</div>',
-        unsafe_allow_html=True
-    )
-
-    st.write(
-        "Improve the reconstructed mesh using smoothing, "
-        "decimation and noise reduction."
-    )
-
-    tab1, tab2, tab3 = st.tabs(
-        [
-            "Smooth Mesh",
-            "Decimate Mesh",
-            "Reduce Noise and Optimise"
-        ]
-    )
-
-    # --------------------------------------------------------
-    # TAB 1: SMOOTH MESH
-    # --------------------------------------------------------
-
-    with tab1:
-
-        st.subheader("Smooth Mesh")
-
-        st.caption(
-            "Apply smoothing to reduce surface irregularities."
-        )
-
-        iterations = st.slider(
-            "Smoothing iterations",
-            1,
-            50,
-            10,
-            key="smooth_iterations"
-        )
-
-        if st.button(
-            "Apply Smoothing",
-            key="apply_smoothing"
-        ):
-
-            try:
-
-                st.session_state["mesh"] = smooth_mesh(
-                    mesh.copy(),
-                    iterations=iterations
-                )
-
-                st.success("Smoothing completed!")
-
-                st.rerun()
-
-            except Exception as error:
-
-                st.error(
-                    f"Smoothing failed: {error}"
-                )
-
-    # --------------------------------------------------------
-    # TAB 2: DECIMATE MESH
-    # --------------------------------------------------------
-
-    with tab2:
-
-        st.subheader("Decimate Mesh")
-
-        st.caption(
-            "Reduce the number of mesh faces while simplifying the model."
-        )
-
-        reduction = st.slider(
-            "Face reduction",
-            0.1,
-            0.9,
-            0.3,
-            step=0.1,
-            key="decimation_reduction"
-        )
-
-        if st.button(
-            "Apply Decimation",
-            key="apply_decimation"
-        ):
-
-            try:
-
-                st.session_state["mesh"] = decimate_mesh(
-                    mesh.copy(),
-                    reduction=reduction
-                )
-
-                st.success("Decimation completed!")
-
-                st.rerun()
-
-            except Exception as error:
-
-                st.error(
-                    f"Decimation failed: {error}"
-                )
-
-    # --------------------------------------------------------
-    # TAB 3: REDUCE NOISE AND OPTIMISE
-    # --------------------------------------------------------
-
-    with tab3:
-
-        st.subheader("Reduce Noise and Optimise")
-
-        st.caption(
-            "Apply combined mesh processing using the selected parameters."
-        )
-
-        smoothing = st.slider(
-            "Smoothing iterations",
-            0,
-            30,
-            5,
-            key="process_smoothing"
-        )
-
-        reduction = st.slider(
-            "Face reduction",
-            0.1,
-            0.9,
-            0.3,
-            step=0.1,
-            key="process_reduction"
-        )
-
-        min_faces = st.number_input(
-            "Minimum component faces",
-            min_value=1,
-            max_value=1000,
-            value=10
-        )
-
-        if st.button(
-            "Reduce Noise and Optimise",
-            key="reduce_noise_optimise",
-            use_container_width=True
-        ):
-
-            try:
-
-                st.session_state["mesh"] = process_mesh(
-                    mesh.copy(),
-                    smoothing_iterations=smoothing,
-                    reduction=reduction,
-                    min_component_faces=int(min_faces)
-                )
-
-                st.success(
-                    "Mesh optimization completed!"
-                )
-
-                st.rerun()
-
-            except Exception as error:
-
-                st.error(
-                    f"Optimization failed: {error}"
-                )
-
-    st.divider()
-
-    # --------------------------------------------------------
-    # RESET ORIGINAL MODEL
-    # --------------------------------------------------------
-
-    st.markdown(
-        '<div class="section-title">Model Reset</div>',
-        unsafe_allow_html=True
-    )
-
-    if st.button(
-        "Restore Original 3D Model",
-        use_container_width=True
-    ):
-
-        original = st.session_state.get("original_mesh")
-
-        if original is not None:
-
-            st.session_state["mesh"] = original.copy()
-
-            st.success(
-                "Original model restored."
+        with tab3:
+            st.caption("Filter disconnected small islands and apply combined smoothing & decimation.")
+            smoothing = st.slider(
+                "Smoothing iterations",
+                0,
+                30,
+                5,
+                key="process_smoothing",
             )
-
-            st.rerun()
-
-        else:
-
-            st.warning(
-                "Original model is not available."
+            reduction = st.slider(
+                "Face reduction ratio",
+                0.1,
+                0.9,
+                0.3,
+                step=0.1,
+                key="process_reduction",
             )
+            min_faces = st.number_input(
+                "Minimum component faces",
+                min_value=1,
+                max_value=1000,
+                value=10,
+            )
+            if st.button(
+                "Reduce Noise and Optimise",
+                key="reduce_noise_optimise",
+                type="primary",
+                use_container_width=True,
+            ):
+                try:
+                    st.session_state["mesh"] = process_mesh(
+                        mesh.copy(),
+                        smoothing_iterations=smoothing,
+                        reduction=reduction,
+                        min_component_faces=int(min_faces),
+                    )
+                    st.session_state["_m3d_opt_msg"] = "Mesh optimization completed!"
+                    st.rerun()
+                except Exception as error:
+                    st.error(f"Optimization failed: {error}")
 
-    st.divider()
+        opt_msg = st.session_state.pop("_m3d_opt_msg", None)
+        if opt_msg:
+            st.success(opt_msg)
 
-    # --------------------------------------------------------
-    # FOOTER
-    # --------------------------------------------------------
+    st.markdown("<div style='height:8px'></div>", unsafe_allow_html=True)
 
-    st.caption(
-        "Research prototype only. This model is not intended "
-        "for clinical diagnosis or treatment decisions."
-    )
+    with st.container(border=True):
+        r_col1, r_col2 = st.columns([3, 1], vertical_alignment="center")
+        with r_col1:
+            section_header(
+                "Revert to Baseline Reconstruction",
+                "Discard post-processing edits and restore the initial marching-cubes mesh",
+            )
+        with r_col2:
+            if st.button("Restore Original 3D Model", use_container_width=True):
+                original = st.session_state.get("original_mesh")
+                if original is not None:
+                    st.session_state["mesh"] = original.copy()
+                    st.session_state["_m3d_reset_ok"] = True
+                    st.rerun()
+                else:
+                    st.warning("Original model is not available.")
+
+        if st.session_state.pop("_m3d_reset_ok", False):
+            st.success("Original model restored.")
