@@ -11,3 +11,4 @@ stpyvista
 trimesh
 plotly
 matplotlib
+fast-simplification
